@@ -37,6 +37,9 @@ export function format(documentText: string, range: Range | undefined, options: 
 	}
 	const eol = getEOL(options, documentText);
 	const eolFastPathSupported = supportedEols.includes(eol as any);
+	const blankLineLimit = options.maxBlankLines;
+	const maxBlankLines = options.keepLines && typeof blankLineLimit === 'number' && Number.isInteger(blankLineLimit) && blankLineLimit >= 0
+		? blankLineLimit : Infinity;
 
 	let numberLineBreaks = 0;
 
@@ -53,8 +56,10 @@ export function format(documentText: string, range: Range | undefined, options: 
 	let hasError = false;
 
 	function newLinesAndIndent(): string {
-		if (numberLineBreaks > 1) {
-			return repeat(eol, numberLineBreaks) + repeat(indentValue, initialIndentLevel + indentLevel);
+		// The first break terminates the previous non-blank line.
+		const lineBreaks = Math.min(numberLineBreaks, maxBlankLines + 1);
+		if (lineBreaks > 1) {
+			return repeat(eol, lineBreaks) + repeat(indentValue, initialIndentLevel + indentLevel);
 		}
 
 		const amountOfSpaces = indentValue.length * (initialIndentLevel + indentLevel);
@@ -93,8 +98,14 @@ export function format(documentText: string, range: Range | undefined, options: 
 	}
 
 	let firstToken = scanNext();
+	let leadingLineBreaks = '';
 	if (options.keepLines && numberLineBreaks > 0) {
-		addEdit(repeat(eol, numberLineBreaks), 0, 0);
+		if (maxBlankLines === Infinity) {
+			addEdit(repeat(eol, numberLineBreaks), 0, 0);
+		} else {
+			// Before the first token, every break terminates a blank line.
+			leadingLineBreaks = repeat(eol, Math.min(numberLineBreaks, maxBlankLines));
+		}
 	}
 
 	if (firstToken !== SyntaxKind.EOF) {
@@ -102,7 +113,9 @@ export function format(documentText: string, range: Range | undefined, options: 
 		let initialIndent = (indentValue.length * initialIndentLevel < 20) && options.insertSpaces 
 			? cachedSpaces[indentValue.length * initialIndentLevel] 
 			: repeat(indentValue, initialIndentLevel);
-		addEdit(initialIndent, formatTextStart, firstTokenStart);
+		addEdit(leadingLineBreaks + initialIndent, formatTextStart, firstTokenStart);
+	} else if (maxBlankLines !== Infinity && numberLineBreaks > 0) {
+		addEdit(leadingLineBreaks, formatTextStart, scanner.getTokenOffset() + formatTextStart);
 	}
 
 	while (firstToken !== SyntaxKind.EOF) {

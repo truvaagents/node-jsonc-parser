@@ -11,7 +11,7 @@ import { Range } from '../main.js';
 
 suite('JSON - formatter', () => {
 
-	function format(content: string, expected: string, insertSpaces = true, insertFinalNewline = false, keepLines = false) {
+	function format(content: string, expected: string, insertSpaces = true, insertFinalNewline = false, keepLines = false, blankLineOptions: { maxBlankLines?: number } = {}) {
 		let range: Range | undefined = void 0;
 		const rangeStart = content.indexOf('|');
 		const rangeEnd = content.lastIndexOf('|');
@@ -20,7 +20,7 @@ suite('JSON - formatter', () => {
 			range = { offset: rangeStart, length: rangeEnd - rangeStart };
 		}
 
-		const edits = Formatter.format(content, range, { tabSize: 2, insertSpaces, insertFinalNewline, eol: '\n', keepLines });
+		const edits = Formatter.format(content, range, { tabSize: 2, insertSpaces, insertFinalNewline, eol: '\n', keepLines, ...blankLineOptions });
 
 		for (let i = edits.length - 1; i >= 0; i--) {
 			const edit = edits[i];
@@ -586,6 +586,30 @@ suite('JSON - formatter', () => {
 		].join('\n');
 
 		format(content, expected, true, false, true);
+	});
+
+	test('maxBlankLines zero removes blank lines but keeps line breaks between tokens', () => {
+		const content = '\n\n[\n \t\n\n  1,\n  2\n\n]\n\n\n';
+		const expected = '[\n  1,\n  2\n]\n';
+
+		format(content, expected, true, false, true, { maxBlankLines: 0 });
+	});
+
+	test('maxBlankLines caps each CRLF run without changing comments or strings', () => {
+		const blockComment = '/* start\r\n\r\n\r\nend */';
+		const string = '"a\\r\\n\\r\\n\\r\\nb"';
+		const content = `\r\n\r\n[\r\n\r\n\r\n  ${blockComment}\r\n\r\n\r\n  // comment  \r\n\r\n\r\n  ${string}\r\n]\r\n\r\n\r\n`;
+		const expected = `\r\n[\r\n\r\n  ${blockComment}\r\n\r\n  // comment  \r\n\r\n  ${string}\r\n]\r\n\r\n`;
+
+		format(content, expected, true, false, true, { maxBlankLines: 1 });
+	});
+
+	test('maxBlankLines is ignored without keepLines', () => {
+		format('[1,\n\n2]', '[\n  1,\n  2\n]', true, false, false, { maxBlankLines: 0 });
+	});
+
+	test('maxBlankLines caps a whitespace-only document', () => {
+		format('\n \n\n', '\n', true, false, true, { maxBlankLines: 1 });
 	});
 
 	test('adjusting multiple line breaks and a block comment, line breaks are kept', () => {
