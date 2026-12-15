@@ -367,9 +367,15 @@ export interface FormattingOptions {
 	 */
 	insertFinalNewline?: boolean;
 	/**
-	 * If true, will keep line positions as is in the formatting
+	 * If true, preserves existing line breaks when formatting, subject to {@linkcode maxBlankLines}.
 	 */
 	keepLines?: boolean;
+	/**
+	 * Maximum number of consecutive blank lines to preserve outside comments and strings.
+	 * Only applies when `keepLines` is true. Use `0` to remove blank lines without joining
+	 * non-blank lines. If omitted or not a non-negative integer, no limit is applied.
+	 */
+	maxBlankLines?: number;
 }
 
 /**
